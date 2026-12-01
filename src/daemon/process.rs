@@ -14,10 +14,12 @@ pub enum DaemonStatus {
 }
 
 pub struct DaemonProcess {
+    #[allow(dead_code)] // will be used for status display in future phases
     pub status_rx: watch::Receiver<DaemonStatus>,
     control_tx: tokio::sync::mpsc::Sender<ControlMessage>,
 }
 
+#[allow(dead_code)] // Restart used in future phases
 enum ControlMessage {
     Stop,
     Restart,
@@ -42,6 +44,7 @@ impl DaemonProcess {
         self.control_tx.send(ControlMessage::Stop).await.ok();
     }
 
+    #[allow(dead_code)] // will be wired to tray Restart action in future phases
     pub async fn restart(&self) {
         self.control_tx.send(ControlMessage::Restart).await.ok();
     }

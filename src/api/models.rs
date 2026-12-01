@@ -1,3 +1,5 @@
+#![allow(dead_code)] // fields used in later phases
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

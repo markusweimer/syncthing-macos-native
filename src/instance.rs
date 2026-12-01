@@ -11,7 +11,9 @@ pub enum Connection {
 
 #[derive(Clone, Debug)]
 pub struct Instance {
+    #[allow(dead_code)] // used when multi-instance UI is added
     pub id: InstanceId,
+    #[allow(dead_code)] // used when multi-instance UI is added
     pub name: String,
     pub connection: Connection,
 }

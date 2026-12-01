@@ -99,6 +99,7 @@ pub fn subscription() -> iced::Subscription<crate::app::Message> {
 }
 
 #[derive(Clone, Copy)]
+#[allow(dead_code)] // variants used when tray icon reflects sync state
 pub enum StatusColor {
     Idle,
     Syncing,
