@@ -560,10 +560,6 @@ fn update_tray_icon(state: &mut State) {
 
 fn show_window(id: Option<window::Id>) -> Task<Message> {
     let Some(id) = id else { return Task::none() };
-
-    #[cfg(target_os = "macos")]
-    set_activation_policy(true);
-
     Task::batch([
         window::change_mode(id, window::Mode::Windowed),
         window::gain_focus(id),
@@ -571,24 +567,5 @@ fn show_window(id: Option<window::Id>) -> Task<Message> {
 }
 
 fn hide_window(id: window::Id) -> Task<Message> {
-    #[cfg(target_os = "macos")]
-    set_activation_policy(false);
-
     window::change_mode(id, window::Mode::Hidden)
-}
-
-#[cfg(target_os = "macos")]
-fn set_activation_policy(regular: bool) {
-    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
-    use objc2_foundation::MainThreadMarker;
-
-    if let Some(mtm) = MainThreadMarker::new() {
-        let app = NSApplication::sharedApplication(mtm);
-        let policy = if regular {
-            NSApplicationActivationPolicy::Regular
-        } else {
-            NSApplicationActivationPolicy::Accessory
-        };
-        app.setActivationPolicy(policy);
-    }
 }
