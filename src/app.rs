@@ -48,6 +48,7 @@ pub struct DeviceState {
 #[derive(Debug, Clone)]
 pub enum Message {
     StartDaemon,
+    SpawnDaemon,
     ConnectApi,
     ApiClientReady(Arc<ApiClient>),
 
@@ -123,9 +124,30 @@ pub fn init() -> (State, Task<Message>) {
 pub fn update(state: &mut State, message: Message) -> Task<Message> {
     match message {
         Message::StartDaemon => {
+            // Check if syncthing is already running before spawning our own.
+            // This lets the app coexist with syncthing-macos during development.
+            let config_dir = state.instance.config_dir().clone();
+            Task::perform(
+                async move {
+                    let cfg = daemon_config::read_config(&config_dir)?;
+                    let client = ApiClient::new(&cfg.gui_url(), &cfg.api_key)?;
+                    client.ping().await
+                },
+                |r| {
+                    if r.is_ok() {
+                        info!("Existing syncthing instance detected, skipping spawn");
+                        Message::ConnectApi
+                    } else {
+                        Message::SpawnDaemon
+                    }
+                },
+            )
+        }
+
+        Message::SpawnDaemon => {
             match find_binary() {
                 Some(binary) => {
-                    info!("Using syncthing binary: {}", binary.display());
+                    info!("Spawning syncthing from {}", binary.display());
                     let config_dir = state.instance.config_dir().clone();
                     state.daemon = Some(DaemonProcess::new(binary, config_dir));
                     // Give the daemon a moment to start, then connect
