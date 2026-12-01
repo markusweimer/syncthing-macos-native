@@ -6,6 +6,7 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemStatus {
+    #[serde(rename = "myID")]
     pub my_id: String,
     pub uptime: u64,
     pub goroutines: u32,
@@ -37,12 +38,14 @@ pub struct FolderConfig {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderDeviceConfig {
+    #[serde(rename = "deviceID")]
     pub device_id: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceConfig {
+    #[serde(rename = "deviceID")]
     pub device_id: String,
     pub name: String,
     pub addresses: Vec<String>,
