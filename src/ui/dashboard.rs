@@ -124,7 +124,7 @@ fn folder_row(f: &FolderState) -> Element<'_, Message> {
 
     let badge = status_badge(badge_label, badge_color);
 
-    row![
+    let content = row![
         column![name, path].spacing(2),
         Space::with_width(Length::Fill),
         text(pct).size(13),
@@ -132,8 +132,13 @@ fn folder_row(f: &FolderState) -> Element<'_, Message> {
     ]
     .align_y(Alignment::Center)
     .spacing(8)
-    .padding(Padding::from([4, 0]))
-    .into()
+    .padding(Padding::from([4, 0]));
+
+    button(content)
+        .on_press(Message::OpenFolder(f.config.path.clone()))
+        .style(button::text)
+        .width(Length::Fill)
+        .into()
 }
 
 fn device_row(d: &DeviceState) -> Element<'_, Message> {

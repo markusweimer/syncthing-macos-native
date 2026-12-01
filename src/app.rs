@@ -5,7 +5,7 @@ use crate::{
         process::{DaemonProcess, DaemonStatus, find_binary},
     },
     instance::Instance,
-    tray::{self, TrayEvent},
+    tray::{self, StatusColor, TrayEvent},
     ui::dashboard,
 };
 use iced::{event, window, Element, Subscription, Task, Theme};
@@ -29,6 +29,7 @@ pub struct State {
     pub main_window_id: Option<window::Id>,
     // Tray icon must stay alive for the duration of the app
     pub _tray_icon: Option<tray_icon::TrayIcon>,
+    pub tray_status: StatusColor,
 }
 
 #[derive(Clone, Debug)]
@@ -74,6 +75,7 @@ pub enum Message {
     ResumeAll,
     RescanAll,
     Restart,
+    OpenFolder(String),
 
     WindowOpened(window::Id),
     WindowCloseRequested(window::Id),
@@ -114,6 +116,7 @@ pub fn init() -> (State, Task<Message>) {
         window_visible: true,
         main_window_id: None,
         _tray_icon: Some(tray_icon),
+        tray_status: StatusColor::Disconnected,
     };
 
     (state, Task::done(Message::StartDaemon))
@@ -193,6 +196,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
             info!("Connected to syncthing API");
             state.api_client = Some(client.clone());
             state.connected = true;
+            update_tray_icon(state);
             Task::batch([
                 load_config(client.clone()),
                 load_status(client.clone()),
@@ -278,6 +282,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
             if let Some(f) = state.folders.iter_mut().find(|f| f.config.id == folder_id) {
                 f.status = Some(*status);
             }
+            update_tray_icon(state);
             Task::none()
         }
 
@@ -337,6 +342,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::ConnectionLost => {
             warn!("Lost connection to syncthing, retrying in 5s");
             state.connected = false;
+            update_tray_icon(state);
             Task::perform(
                 async { tokio::time::sleep(std::time::Duration::from_secs(5)).await },
                 |_| Message::ConnectApi,
@@ -363,6 +369,14 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
             } else {
                 Task::none()
             }
+        }
+
+        Message::OpenFolder(path) => {
+            #[cfg(target_os = "macos")]
+            std::process::Command::new("open").arg(&path).spawn().ok();
+            #[cfg(target_os = "linux")]
+            std::process::Command::new("xdg-open").arg(&path).spawn().ok();
+            Task::none()
         }
 
         Message::WindowOpened(id) => {
@@ -490,6 +504,46 @@ where
             Err(e) => Message::ApiError(e.to_string()),
         }),
         None => Task::none(),
+    }
+}
+
+fn compute_status_color(folders: &[FolderState], connected: bool) -> StatusColor {
+    if !connected {
+        return StatusColor::Disconnected;
+    }
+    let mut has_error = false;
+    let mut has_syncing = false;
+    let mut has_paused = false;
+    for f in folders {
+        if f.config.paused {
+            has_paused = true;
+            continue;
+        }
+        match f.status.as_ref().map(|s| s.state.as_str()).unwrap_or("") {
+            "error" => has_error = true,
+            "syncing" | "scanning" => has_syncing = true,
+            _ => {}
+        }
+    }
+    if has_error {
+        StatusColor::Error
+    } else if has_syncing {
+        StatusColor::Syncing
+    } else if has_paused && folders.iter().all(|f| f.config.paused) {
+        StatusColor::Paused
+    } else {
+        StatusColor::Idle
+    }
+}
+
+fn update_tray_icon(state: &mut State) {
+    let new_color = compute_status_color(&state.folders, state.connected);
+    if new_color == state.tray_status {
+        return;
+    }
+    state.tray_status = new_color;
+    if let Some(icon) = &state._tray_icon {
+        icon.set_icon(Some(tray::make_icon(new_color))).ok();
     }
 }
 

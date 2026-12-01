@@ -70,12 +70,17 @@ pub fn init() -> TrayIcon {
         }
     });
 
-    TrayIconBuilder::new()
+    let icon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_tooltip("Syncthing")
         .with_icon(make_icon(StatusColor::Disconnected))
         .build()
-        .expect("failed to create tray icon")
+        .expect("failed to create tray icon");
+
+    // Show the menu on left-click (macOS defaults to right-click only)
+    icon.set_show_menu_on_left_click(true);
+
+    icon
 }
 
 pub fn subscription() -> iced::Subscription<crate::app::Message> {
@@ -92,14 +97,12 @@ pub fn subscription() -> iced::Subscription<crate::app::Message> {
             .ok()
             .flatten();
 
-            // None ends the stream (channel closed); Some keeps it going
             event.map(|e| (crate::app::Message::from_tray(e), ()))
         }),
     )
 }
 
-#[derive(Clone, Copy)]
-#[allow(dead_code)] // variants used when tray icon reflects sync state
+#[derive(Clone, Copy, PartialEq)]
 pub enum StatusColor {
     Idle,
     Syncing,
