@@ -99,9 +99,6 @@ pub fn init() -> TrayIcon {
         .build()
         .expect("failed to create tray icon");
 
-    // Show the menu on left-click (macOS defaults to right-click only)
-    icon.set_show_menu_on_left_click(true);
-
     icon
 }
 
