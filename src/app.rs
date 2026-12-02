@@ -442,18 +442,7 @@ pub fn subscription(state: &State) -> Subscription<Message> {
         Subscription::none()
     };
 
-    // When the window is hidden the winit event loop on macOS enters
-    // ControlFlow::Wait and stops pumping NSApplication events. The tray icon
-    // then shows a beachball on hover. A periodic subscription keeps the loop
-    // awake so the system can deliver status-item events.
-    let keepalive = if !state.window_visible {
-        iced::time::every(std::time::Duration::from_millis(100))
-            .map(|_| Message::Noop)
-    } else {
-        Subscription::none()
-    };
-
-    Subscription::batch([window_events, tray_sub, syncthing_sub, keepalive])
+    Subscription::batch([window_events, tray_sub, syncthing_sub])
 }
 
 // ── Theme ────────────────────────────────────────────────────────────────────

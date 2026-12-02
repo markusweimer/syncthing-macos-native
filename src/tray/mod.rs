@@ -3,6 +3,26 @@ use muda::{Menu, MenuItem, PredefinedMenuItem};
 use std::sync::{Mutex, OnceLock};
 use tray_icon::{TrayIcon, TrayIconBuilder};
 
+// On macOS, when all windows are hidden and the app runs as LSUIElement
+// (Accessory mode), the NSApplication run loop goes to sleep and the tray
+// icon becomes unresponsive. Poking CFRunLoopWakeUp from a background thread
+// every 50 ms keeps it alive without going through the iced runtime (which
+// also stalls in this state).
+#[cfg(target_os = "macos")]
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFRunLoopGetMain() -> *const std::ffi::c_void;
+    fn CFRunLoopWakeUp(rl: *const std::ffi::c_void);
+}
+
+#[cfg(target_os = "macos")]
+fn start_runloop_keepalive() {
+    std::thread::spawn(|| loop {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        unsafe { CFRunLoopWakeUp(CFRunLoopGetMain()) };
+    });
+}
+
 #[derive(Debug, Clone)]
 pub enum TrayEvent {
     ShowWindow,
@@ -16,6 +36,8 @@ pub enum TrayEvent {
 static TRAY_RX: OnceLock<Mutex<Receiver<TrayEvent>>> = OnceLock::new();
 
 pub fn init() -> TrayIcon {
+    #[cfg(target_os = "macos")]
+    start_runloop_keepalive();
     let (tx, rx) = bounded::<TrayEvent>(32);
     TRAY_RX.set(Mutex::new(rx)).ok();
 
