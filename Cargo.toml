@@ -15,7 +15,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 roxmltree = "0.20"
 directories = "5"
-tray-icon = "0.19"
 muda = "0.15"
 crossbeam-channel = "0.5"
 uuid = { version = "1", features = ["v4"] }
@@ -25,6 +24,15 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 futures = "0.3"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = [
+    "NSApplication", "NSMenu", "NSEvent", "NSView",
+    "NSImage", "NSBitmapImageRep", "NSGraphics",
+    "NSStatusBar", "NSStatusBarButton", "NSStatusItem",
+    "NSButton",
+] }
+objc2-foundation = "0.3"
 
 [build-dependencies]
 ureq = { version = "2", features = ["native-tls", "json"] }

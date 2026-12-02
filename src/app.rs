@@ -27,8 +27,8 @@ pub struct State {
     pub window_visible: bool,
     // Set on first window event; used for show/hide operations
     pub main_window_id: Option<window::Id>,
-    // Tray icon must stay alive for the duration of the app
-    pub _tray_icon: Option<tray_icon::TrayIcon>,
+    // Tray handle must stay alive for the duration of the app
+    pub _tray: Option<tray::TrayHandle>,
     pub tray_status: StatusColor,
 }
 
@@ -103,6 +103,12 @@ pub fn init() -> (State, Task<Message>) {
     let instance = Instance::local_default();
     let tray_icon = tray::init();
 
+    let (window_id, open_task) = window::open(window::Settings {
+        size: iced::Size::new(480.0, 600.0),
+        min_size: Some(iced::Size::new(360.0, 400.0)),
+        ..Default::default()
+    });
+
     let state = State {
         instance,
         api_client: None,
@@ -114,12 +120,17 @@ pub fn init() -> (State, Task<Message>) {
         daemon: None,
         daemon_running_status: DaemonStatus::NotStarted,
         window_visible: true,
-        main_window_id: None,
-        _tray_icon: Some(tray_icon),
+        main_window_id: Some(window_id),
+        _tray: Some(tray_icon),
         tray_status: StatusColor::Disconnected,
     };
 
-    (state, Task::done(Message::StartDaemon))
+    let task = Task::batch([
+        open_task.map(Message::WindowOpened),
+        Task::done(Message::StartDaemon),
+    ]);
+
+    (state, task)
 }
 
 // ── Update ───────────────────────────────────────────────────────────────────
@@ -349,26 +360,30 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
             )
         }
 
-        Message::PauseAll | Message::TrayPauseAll => {
-            api_fire(state.api_client.clone(), |c| async move { c.pause_all().await })
-        }
+        Message::PauseAll | Message::TrayPauseAll => Task::batch([
+            api_fire(state.api_client.clone(), |c| async move { c.pause_all().await }),
+            show_window(state.main_window_id),
+        ]),
 
-        Message::ResumeAll | Message::TrayResumeAll => {
-            api_fire(state.api_client.clone(), |c| async move { c.resume_all().await })
-        }
+        Message::ResumeAll | Message::TrayResumeAll => Task::batch([
+            api_fire(state.api_client.clone(), |c| async move { c.resume_all().await }),
+            show_window(state.main_window_id),
+        ]),
 
-        Message::RescanAll | Message::TrayRescanAll => {
-            api_fire(state.api_client.clone(), |c| async move { c.scan_all().await })
-        }
+        Message::RescanAll | Message::TrayRescanAll => Task::batch([
+            api_fire(state.api_client.clone(), |c| async move { c.scan_all().await }),
+            show_window(state.main_window_id),
+        ]),
 
         Message::Restart | Message::TrayRestart => {
             state.connected = false;
             let client = state.api_client.take();
-            if let Some(c) = client {
+            let api_task = if let Some(c) = client {
                 Task::perform(async move { c.restart().await }, |_| Message::ConnectApi)
             } else {
                 Task::none()
-            }
+            };
+            Task::batch([api_task, show_window(state.main_window_id)])
         }
 
         Message::OpenFolder(path) => {
@@ -386,20 +401,29 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 
         Message::TrayShowWindow => {
             state.window_visible = true;
-            show_window(state.main_window_id)
+            if let Some(id) = state.main_window_id {
+                show_window(Some(id))
+            } else {
+                let (id, task) = window::open(window::Settings {
+                    size: iced::Size::new(480.0, 600.0),
+                    min_size: Some(iced::Size::new(360.0, 400.0)),
+                    ..Default::default()
+                });
+                state.main_window_id = Some(id);
+                task.map(|_| Message::Noop)
+            }
         }
 
         Message::WindowCloseRequested(id) => {
             state.window_visible = false;
-            hide_window(id)
+            state.main_window_id = None;
+            window::close(id)
         }
 
         Message::TrayQuit => {
-            // Best-effort stop — app exits immediately after so we don't wait
-            if let Some(daemon) = state.daemon.take() {
-                tokio::spawn(async move { daemon.stop().await });
-            }
-            iced::exit()
+            // process::exit bypasses iced/winit exit machinery that hangs when
+            // NSApp.stop() is called from inside NSMenu's modal tracking loop.
+            std::process::exit(0);
         }
 
         Message::ApiError(e) => {
@@ -413,7 +437,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 
 // ── View ─────────────────────────────────────────────────────────────────────
 
-pub fn view(state: &State) -> Element<'_, Message> {
+pub fn view(state: &State, _window: window::Id) -> Element<'_, Message> {
     dashboard::view(
         state.version.as_deref(),
         state.my_device_id.as_deref(),
@@ -447,7 +471,7 @@ pub fn subscription(state: &State) -> Subscription<Message> {
 
 // ── Theme ────────────────────────────────────────────────────────────────────
 
-pub fn theme(_state: &State) -> Theme {
+pub fn theme(_state: &State, _window: window::Id) -> Theme {
     Theme::default()
 }
 
@@ -542,19 +566,10 @@ fn update_tray_icon(state: &mut State) {
         return;
     }
     state.tray_status = new_color;
-    if let Some(icon) = &state._tray_icon {
-        icon.set_icon(Some(tray::make_icon(new_color))).ok();
-    }
+    tray::update_icon(new_color);
 }
 
 fn show_window(id: Option<window::Id>) -> Task<Message> {
     let Some(id) = id else { return Task::none() };
-    Task::batch([
-        window::change_mode(id, window::Mode::Windowed),
-        window::gain_focus(id),
-    ])
-}
-
-fn hide_window(id: window::Id) -> Task<Message> {
-    window::change_mode(id, window::Mode::Hidden)
+    window::gain_focus(id)
 }
